@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Paperly · Document workspace</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0d12;
+      --panel: #12151d;
+      --panel-2: #171b25;
+      --line: #262c39;
+      --text: #eef1f7;
+      --muted: #929bad;
+      --accent: #8b7cff;
+      --accent-2: #5eead4;
+      --danger: #fb7185;
+      --shadow: 0 20px 60px rgba(0, 0, 0, .28);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at 80% -10%, rgba(139,124,255,.13), transparent 35%), var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    button, textarea, input { font: inherit; }
+    button { cursor: pointer; }
+    .app { display: grid; grid-template-columns: 310px 1fr; min-height: 100vh; }
+    .sidebar {
+      border-right: 1px solid var(--line);
+      background: rgba(15,18,25,.88);
+      padding: 24px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; padding: 0 6px; }
+    .logo {
+      width: 38px; height: 38px; border-radius: 12px;
+      display: grid; place-items: center;
+      background: linear-gradient(135deg, var(--accent), #5b4ee8);
+      box-shadow: 0 8px 24px rgba(139,124,255,.28);
+    }
+    .brand h1 { font-size: 17px; margin: 0; letter-spacing: -.02em; }
+    .brand p { font-size: 12px; color: var(--muted); margin: 3px 0 0; }
+    .section-label {
+      color: var(--muted); font-size: 11px; font-weight: 700;
+      letter-spacing: .12em; text-transform: uppercase;
+      display: flex; justify-content: space-between; align-items: center;
+      margin: 0 6px 10px;
+    }
+    .count {
+      background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px;
+      min-width: 22px; height: 20px; display: grid; place-items: center;
+      font-size: 11px; letter-spacing: 0;
+    }
+    .upload {
+      border: 1px dashed #3a4052; border-radius: 14px; padding: 18px 14px;
+      text-align: center; background: rgba(255,255,255,.015); transition: .2s ease;
+    }
+    .upload.drag { border-color: var(--accent); background: rgba(139,124,255,.08); }
+    .upload svg { color: var(--accent); margin-bottom: 8px; }
+    .upload p { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+    .upload small { display: block; color: var(--muted); font-size: 11px; margin-bottom: 12px; }
+    .primary {
+      border: 0; border-radius: 10px; padding: 10px 14px; color: white;
+      background: linear-gradient(135deg, var(--accent), #6758ed); font-weight: 650;
+      box-shadow: 0 8px 22px rgba(103,88,237,.2); transition: transform .15s ease, opacity .15s ease;
+    }
+    .primary:hover { transform: translateY(-1px); }
+    .primary:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+    .doc-list { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; max-height: 45vh; }
+    .doc {
+      border: 1px solid var(--line); background: var(--panel); border-radius: 12px;
+      padding: 12px; display: flex; gap: 10px; align-items: flex-start;
+    }
+    .doc-icon {
+      flex: 0 0 auto; width: 32px; height: 36px; border-radius: 8px;
+      background: rgba(251,113,133,.1); color: #fda4af; display: grid; place-items: center;
+      font-size: 10px; font-weight: 800;
+    }
+    .doc-body { min-width: 0; flex: 1; }
+    .doc-name { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .doc-meta { font-size: 11px; color: var(--muted); margin-top: 4px; }
+    .icon-btn {
+      border: 0; background: transparent; color: var(--muted); padding: 4px;
+      border-radius: 6px; display: grid; place-items: center;
+    }
+    .icon-btn:hover { color: var(--danger); background: rgba(251,113,133,.08); }
+    .empty-docs { color: var(--muted); font-size: 12px; line-height: 1.6; padding: 10px 8px; }
+    .engine {
+      margin-top: auto; border: 1px solid var(--line); border-radius: 14px;
+      background: var(--panel); padding: 14px;
+    }
+    .engine-title { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-2); box-shadow: 0 0 10px rgba(94,234,212,.55); }
+    .engine p { color: var(--muted); font-size: 11px; margin: 8px 0 0; line-height: 1.55; }
+    .main { display: flex; flex-direction: column; height: 100vh; min-width: 0; }
+    .topbar {
+      height: 72px; flex: 0 0 auto; border-bottom: 1px solid var(--line);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 30px;
+      background: rgba(11,13,18,.7); backdrop-filter: blur(12px);
+    }
+    .topbar h2 { font-size: 14px; margin: 0; }
+    .topbar p { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+    .ghost {
+      border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+      border-radius: 9px; padding: 8px 11px; font-size: 12px;
+    }
+    .ghost:hover { color: var(--text); border-color: #3a4052; }
+    .chat { flex: 1; overflow-y: auto; padding: 32px max(30px, calc((100% - 860px) / 2)); }
+    .welcome { max-width: 720px; margin: 8vh auto 0; text-align: center; }
+    .welcome-icon {
+      width: 62px; height: 62px; border-radius: 20px; margin: 0 auto 22px;
+      display: grid; place-items: center; color: var(--accent);
+      border: 1px solid rgba(139,124,255,.24); background: rgba(139,124,255,.08);
+    }
+    .welcome h2 { font-size: clamp(25px, 4vw, 36px); letter-spacing: -.04em; margin: 0 0 12px; }
+    .welcome > p { color: var(--muted); font-size: 14px; line-height: 1.7; max-width: 540px; margin: 0 auto 28px; }
+    .examples { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; text-align: left; }
+    .example {
+      border: 1px solid var(--line); background: var(--panel); color: var(--text);
+      border-radius: 12px; padding: 14px; font-size: 12px; line-height: 1.5; transition: .15s ease;
+    }
+    .example:hover { border-color: rgba(139,124,255,.55); background: rgba(139,124,255,.06); }
+    .example span { display: block; color: var(--accent); font-size: 11px; font-weight: 700; margin-bottom: 6px; }
+    .message { margin-bottom: 28px; animation: rise .25s ease; }
+    @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    .message-user { display: flex; justify-content: flex-end; }
+    .user-bubble {
+      max-width: 78%; background: linear-gradient(135deg, #6758ed, #8172ff);
+      padding: 12px 16px; border-radius: 16px 16px 4px 16px; font-size: 14px; line-height: 1.6;
+      white-space: pre-wrap; box-shadow: 0 10px 30px rgba(103,88,237,.16);
+    }
+    .assistant-head { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+    .avatar {
+      width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center;
+      color: var(--accent-2); background: rgba(94,234,212,.09); border: 1px solid rgba(94,234,212,.16);
+    }
+    .assistant-name { font-size: 12px; font-weight: 700; }
+    .mode-badge {
+      font-size: 10px; color: var(--muted); border: 1px solid var(--line);
+      padding: 3px 7px; border-radius: 999px; background: var(--panel);
+    }
+    .answer { font-size: 14px; line-height: 1.75; white-space: pre-wrap; color: #dfe4ef; }
+    .notice {
+      margin-top: 10px; font-size: 11px; color: #fbbf24; line-height: 1.5;
+      border-left: 2px solid #f59e0b; padding: 3px 0 3px 10px;
+    }
+    .sources { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+    .source {
+      border: 1px solid var(--line); background: var(--panel); border-radius: 11px;
+      padding: 11px 13px;
+    }
+    .source-top { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+    .source-name { font-size: 11px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .source-page { font-size: 10px; color: var(--accent-2); flex: 0 0 auto; }
+    .source-text { margin-top: 6px; color: var(--muted); font-size: 11px; line-height: 1.55; }
+    .composer-wrap { padding: 14px max(30px, calc((100% - 860px) / 2)) 24px; }
+    .composer {
+      border: 1px solid #303748; background: rgba(20,24,33,.94); border-radius: 16px;
+      padding: 10px 10px 10px 16px; display: flex; align-items: flex-end; gap: 10px;
+      box-shadow: var(--shadow); transition: border-color .15s ease;
+    }
+    .composer:focus-within { border-color: rgba(139,124,255,.65); }
+    textarea {
+      flex: 1; resize: none; border: 0; outline: 0; background: transparent; color: var(--text);
+      line-height: 1.55; padding: 9px 0; max-height: 150px; min-height: 42px; font-size: 14px;
+    }
+    textarea::placeholder { color: #697286; }
+    .send {
+      width: 42px; height: 42px; border-radius: 12px; border: 0; display: grid; place-items: center;
+      color: white; background: linear-gradient(135deg, var(--accent), #6758ed); flex: 0 0 auto;
+    }
+    .send:disabled { opacity: .4; cursor: not-allowed; }
+    .composer-hint { color: #697286; font-size: 10px; margin: 9px 4px 0; display: flex; justify-content: space-between; }
+    .loading { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); font-size: 12px; }
+    .loading i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: pulse 1s infinite; }
+    .loading i:nth-child(2) { animation-delay: .15s; }
+    .loading i:nth-child(3) { animation-delay: .3s; }
+    @keyframes pulse { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+    .toast {
+      position: fixed; right: 24px; bottom: 24px; max-width: 360px; z-index: 10;
+      background: #231a22; border: 1px solid rgba(251,113,133,.35); color: #fecdd3;
+      border-radius: 12px; padding: 12px 15px; font-size: 12px; line-height: 1.5;
+      box-shadow: var(--shadow); display: none;
+    }
+    @media (max-width: 820px) {
+      .app { grid-template-columns: 1fr; }
+      .sidebar { border-right: 0; border-bottom: 1px solid var(--line); padding: 16px; gap: 14px; }
+      .brand { padding: 0; }
+      .upload { padding: 12px; }
+      .doc-list { max-height: 180px; }
+      .engine { display: none; }
+      .main { height: calc(100vh - 230px); min-height: 520px; }
+      .topbar { padding: 0 18px; height: 64px; }
+      .chat { padding: 24px 18px; }
+      .composer-wrap { padding: 10px 18px 18px; }
+      .examples { grid-template-columns: 1fr; }
+      .welcome { margin-top: 3vh; }
+    }
+
+    /* Paper workspace redesign */
+    :root { color-scheme:light; --bg:#fafbf8; --panel:#fff; --panel-2:#edf1eb; --line:#e1e7df; --text:#233b32; --muted:#78857c; --accent:#35775c; --accent-2:#35775c; --shadow:0 12px 40px #294e3510; }
+    body { background:var(--bg); }
+    .app { grid-template-columns:290px 1fr; }
+    .sidebar { background:#f0f3ed; padding:32px 20px; gap:30px; }
+    .brand { gap:10px; }
+    .brand h1 { font-size:20px; letter-spacing:-.8px; }
+    .brand p { font-size:11px; }
+    .logo { background:#2f654e; border-radius:12px; color:white; box-shadow:none; width:40px; height:44px; }
+    .section-label { font-size:10px; letter-spacing:1.5px; }
+    .upload { background:#fafcf8; border:1px dashed #b4c6b6; border-radius:16px; padding:25px 12px; }
+    .upload small { margin-bottom:17px; }
+    .primary { background:#35775c; box-shadow:none; font-size:12px; border-radius:8px; padding:10px 24px; }
+    .doc { background:#fff; border-color:#e0e7dd; box-shadow:0 2px 4px #203a2803; }
+    .doc-icon { background:#f6eee4; color:#a87b49; }
+    .engine { background:#e7eee4; border:0; }
+    .dot { box-shadow:none; }
+    .topbar { height:86px; padding:0 42px; background:#fafbf8; backdrop-filter:none; }
+    .topbar h2 { font-size:15px; font-weight:600; }
+    .topbar p { font-size:11px; }
+    .ghost { background:transparent; border-color:#d9e0d6; color:#587060; }
+    .ghost:hover { border-color:#35775c; }
+    .welcome { margin-top:9vh; max-width:750px; }
+    .welcome::before { content:'YOUR DOCUMENTS, REIMAGINED'; display:block; font-size:10px; font-weight:650; letter-spacing:2.5px; color:#7b947e; margin-bottom:24px; }
+    .welcome-icon { width:66px; height:66px; border-radius:22px; background:#eaf1e5; border:1px solid #dae5d5; color:#35775c; margin-bottom:25px; transform:rotate(-5deg); }
+    .welcome h2 { font-family:Georgia,serif; font-size:clamp(32px,4vw,49px); font-weight:400; letter-spacing:-1.6px; line-height:1.15; }
+    .welcome>p { font-size:14px; max-width:440px; margin-top:17px; margin-bottom:38px; }
+    .examples { gap:14px; }
+    .example { background:white; border-radius:14px; padding:21px 18px; min-height:115px; color:#526657; box-shadow:0 4px 16px #314e2c03; }
+    .example span { font-size:10px; letter-spacing:1px; margin-bottom:12px; color:#35775c; }
+    .example:hover { background:#f0f5ed; border-color:#9cb69c; transform:translateY(-3px); }
+    .composer-wrap { padding-bottom:26px; }
+    .composer { background:white; border:1px solid #dce4d7; padding:14px 12px 14px 21px; border-radius:18px; box-shadow:0 8px 30px #304f3010; }
+    .composer:focus-within { border-color:#79a086; box-shadow:0 8px 30px #304f3018; }
+    .send { background:#35775c; border-radius:12px; }
+    .composer-hint { color:#8b978c; margin-top:12px; }
+    textarea::placeholder { color:#94a093; }
+    .user-bubble { background:#e7eee2; color:#294e38; box-shadow:none; }
+    .answer { color:#35493e; }
+    .avatar { background:#eaf1e5; border-color:#dbe6d5; }
+    .source { background:white; border-color:#e2e8df; }
+    .source-page { color:#35775c; }
+    .notice { color:#987026; }
+    .toast { background:#fff7f5; color:#a44444; }
+    button:focus-visible { outline:2px solid #35775c; outline-offset:4px; }
+    @media(max-width:820px) { .app { grid-template-columns:1fr; } .sidebar { padding:18px; gap:16px; } .upload { padding:14px; } .topbar { padding:0 18px; height:68px; } .welcome { margin-top:24px; } .welcome h2 { font-size:34px; } .examples { grid-template-columns:1fr; } .example { min-height:0; padding:15px; } .welcome>p { margin-bottom:24px; } }
+  </style>
+
+<style>
+html {scroll-behavior:smooth} .sidebar,.topbar,.welcome {animation:enter .65s ease both} .welcome {animation-delay:.12s} @keyframes enter {from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.main {background:radial-gradient(ellipse at 85% 15%,#e4f0e780,transparent 52%)} .logo {animation:float 5s ease-in-out infinite} @keyframes float {50%{transform:translateY(-4px) rotate(3deg)}}
+button,.doc,.source {transition:transform .2s,box-shadow .2s,background .2s} .doc[hidden]{display:none!important}.doc:hover,.source:hover {box-shadow:0 6px 22px #244e3510} .connector-card {width:100%;display:flex;align-items:center;gap:12px;text-align:left;padding:12px;border:1px solid #dbe5d7;background:#ffffffb0;border-radius:12px;color:var(--text);margin:8px 0}.connector-card:hover{transform:translateX(4px);background:white}.connector-card b{display:block;font-size:12px}.connector-card small{font-size:10px;color:var(--muted)}.provider-icon{font-size:18px;background:#edf2e8;padding:9px;border-radius:10px}.connector-card em{margin-left:auto;font-style:normal;color:#668d71}
+#boot {position:fixed;inset:0;background:#fafbf8;z-index:1000;display:grid;place-items:center;transition:opacity .4s;pointer-events:none} .boot-inner{text-align:center}.boot-mark{font:42px Georgia;color:#35775c;margin-bottom:22px}.boot-track{height:3px;width:160px;background:#e1eadd;overflow:hidden;border-radius:4px;margin:auto}.boot-track:after{content:'';display:block;height:100%;width:45%;background:#35775c;animation:scan 1s infinite ease-in-out}@keyframes scan{from{transform:translateX(-100%)}to{transform:translateX(330%)}}.boot-inner p{font-size:11px;color:#7b8b7b;letter-spacing:1px}
+dialog{border:1px solid #dce6d7;border-radius:22px;padding:28px;width:min(540px,94vw);color:#294535;background:#fafcf8;box-shadow:0 30px 100px #16302140}dialog::backdrop{background:#18332560;backdrop-filter:blur(7px)}dialog[open]{animation:enter .25s ease}dialog h2{font:28px Georgia;margin:0 0 10px}dialog p{font-size:12px;color:#748275;line-height:1.7}dialog label{display:block;font-size:12px;margin:15px 0 5px}dialog input{width:100%;padding:12px;border:1px solid #d4dfce;border-radius:9px;background:white;color:#294535} .connection-actions{display:flex;gap:8px;margin-top:20px}.connection-status{font-size:12px;margin:15px 0;color:#536f58;white-space:pre-wrap}.remote-list{max-height:230px;overflow:auto}.remote-item{width:100%;padding:12px;display:block;text-align:left;border:1px solid #dce5d6;background:white;border-radius:9px;color:#365840;margin:6px 0;font-size:12px}.remote-item:disabled{opacity:.5}.connecting{animation:glow 1s infinite alternate}@keyframes glow{to{opacity:.45}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+<style>
+:root{--bg:#f7f9fc;--panel:#fff;--panel-2:#eef2f8;--line:#e5eaf2;--text:#1b2942;--muted:#8691a5;--accent:#5264e8;--accent-2:#5264e8}
+.app{grid-template-columns:272px 1fr}.sidebar{background:#fff;padding:27px 18px;gap:24px}.logo{background:linear-gradient(140deg,#6877f5,#4150ce);border-radius:13px}.brand h1{letter-spacing:-1px}.brand h1 span{color:#7382ec!important}.brand p{font-size:10px}.section-label{color:#929db1;letter-spacing:1.8px}.upload{background:#f7f8ff;border-color:#d1d8fa}.upload svg{color:#6675e7}.primary,.send{background:#5264e8}.primary:hover,.send:hover{background:#4252ce;box-shadow:0 5px 18px #5264e82b}.doc-icon{background:#fff0ed;color:#dc846b}.engine{background:#f4f6fc;border:1px solid #e7ebf4}.dot{background:#3cba8b}.main{position:relative;isolation:isolate;background:#f7f9fc;overflow:hidden}.main:before,.main:after{content:'';position:absolute;width:450px;height:450px;border-radius:50%;filter:blur(70px);z-index:-1;pointer-events:none;opacity:.42;animation:ambient 18s ease-in-out infinite alternate}.main:before{background:#dce2ff;top:8%;right:-150px}.main:after{background:#e0edf4;bottom:-260px;left:8%;animation-delay:-8s}@keyframes ambient{to{transform:translate(-70px,70px) scale(1.2)}}.topbar{background:#ffffffc9;border-color:#e7ebf3;height:78px;backdrop-filter:blur(20px)}.topbar h2{font-size:14px}.ghost{color:#67748d;border-color:#dce2ee;border-radius:9px}.ghost:hover{border-color:#8895e8;color:#5264e8}.welcome{margin-top:3vh;max-width:810px}.welcome:before{content:'YOUR AI RESEARCH WORKSPACE';color:#8a94b6;font-size:9px;margin-bottom:16px}.welcome-icon{background:linear-gradient(145deg,#fff,#edf0ff);color:#6473e9;border-color:#dee3fc;box-shadow:0 8px 30px #6d7ee51a;transform:none;animation:breathe 5s ease-in-out infinite}.welcome h2{font-family:inherit;font-size:clamp(29px,3.5vw,43px);font-weight:600;letter-spacing:-1.9px;color:#263653}.welcome>p{max-width:470px;font-size:13px;margin-bottom:24px;color:#8993a7}.welcome-icon:after{content:'';position:absolute;inset:-8px;border:1px solid #cad2fc70;border-radius:26px;animation:orbit 9s linear infinite}@keyframes orbit{to{transform:rotate(360deg)}}@keyframes breathe{50%{box-shadow:0 8px 35px #6d7ee535;transform:translateY(-4px)}}.welcome-icon{position:relative}.example{border-color:#e4e9f3;box-shadow:0 3px 12px #2a416604;min-height:100px;padding:17px;color:#5a6781}.example span{color:#6979d6;font-size:9px}.example:hover{border-color:#bdc7f7;background:white;box-shadow:0 10px 30px #6473dc13}.composer{border-color:#e0e5f2;box-shadow:0 8px 35px #253f6c08}.composer:focus-within{border-color:#a7b3f7;box-shadow:0 8px 35px #5264e815}.composer-hint{color:#9ca6ba}textarea::placeholder{color:#9aa4b8}.user-bubble{background:#e8ecff;color:#35458d}.answer{color:#384862}.avatar{background:#edf0ff;border-color:#e1e6fc;color:#5264e8}.source-page{color:#6474cf}.source{background:#ffffffd9}.connector-card{border-color:#e6eaf3}.connector-card:hover{background:#f8f9ff;box-shadow:0 5px 16px #5060c908}.provider-icon{background:#f0f2fc;color:#6674cc}.connector-card em{color:#8794c8}.connector-card small{font-size:9px}
+.workspace-pill{font-size:10px;display:inline-flex;align-items:center;gap:6px;border:1px solid #e2e9f0;border-radius:30px;padding:7px 10px;background:white;color:#7d899f;margin-right:10px}.workspace-pill i{width:5px;height:5px;background:#48ba92;border-radius:50%;animation:statusPulse 3s infinite}@keyframes statusPulse{50%{box-shadow:0 0 0 4px #48ba9215}}.library-search{width:100%;padding:10px 12px;border:1px solid #e6eaf3;background:#fafbfe;border-radius:8px;font-size:11px;color:#52617e;outline:none;margin-bottom:10px}.library-search:focus{border-color:#acb6ee}.hub-trigger{width:100%;padding:10px;margin-top:9px;background:#f2f4ff;border:1px solid #e0e5fc;border-radius:9px;color:#6877cc;font-size:11px}.quick-import{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:20px auto 25px;font-size:10px;color:#9aa5b7}.quick-import button{border:1px solid #dfe5f1;padding:7px 11px;border-radius:7px;background:#ffffffb5;color:#73809c;font-size:10px}.quick-import button:hover{border-color:#aab5f5;transform:translateY(-2px)}.hub-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:20px 0}.hub-card{padding:22px 16px;border:1px solid #e3e8f5;background:white;border-radius:14px;color:#405273;text-align:left}.hub-card strong{display:block;font-size:14px;margin:8px 0}.hub-card small{font-size:11px;color:#929cb0;line-height:1.6}.hub-card:hover{border-color:#abb8f5;transform:translateY(-3px);box-shadow:0 6px 22px #6278d610}dialog{background:#fafbff;color:#304366;border-color:#e0e6f5}dialog h2{font-family:inherit;font-weight:600;font-size:24px;letter-spacing:-.8px}dialog p{color:#8995ac}dialog input{border-color:#dce3f2;color:#37496b}.remote-item{border-color:#e0e5f3;color:#55658e}.connection-status{color:#7483a7}.boot-mark{color:#5264e8}.boot-track:after{background:#5264e8}#boot{background:#f7f9fc}
+@media(min-width:1100px){.chat{padding-top:24px}}@media(max-width:820px){.app{grid-template-columns:1fr}.sidebar{padding:16px}.workspace-pill{display:none}.welcome{margin-top:12px}.quick-import{gap:6px}.hub-grid{grid-template-columns:1fr}.main:before{width:250px;height:250px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style><style>
+.site-nav{position:sticky;top:0;height:68px;display:flex;align-items:center;justify-content:space-between;padding:0 5vw;background:#ffffffd9;backdrop-filter:blur(22px);border-bottom:1px solid #e5eaf3;z-index:20}.site-wordmark{font-weight:750;letter-spacing:-1px;font-size:23px;color:#34457b;text-decoration:none}.nav-links{display:flex;gap:6px}.nav-links a{padding:9px 16px;border-radius:8px;text-decoration:none;color:#8290a8;font-size:12px}.nav-links a.active{background:#edf0ff;color:#5769db}.app{min-height:calc(100vh - 68px)}.main{height:calc(100vh - 68px)}.page-view{min-height:calc(100vh - 68px);padding:60px max(24px,8vw);background:#f7f9fc;color:#293b5c;position:relative;overflow:hidden;isolation:isolate;animation:enter .45s ease}.page-view:before{content:'';position:absolute;z-index:-1;top:-160px;right:-100px;width:640px;height:640px;border-radius:50%;background:radial-gradient(circle,#dce3ffb0,transparent 68%);animation:ambient 15s ease-in-out infinite alternate}.eyebrow{font-size:10px;letter-spacing:2px;font-weight:650;color:#7f8ec3;text-transform:uppercase}.hero-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:70px;align-items:center;margin:20px 0 60px}.hero-grid h1{font-size:clamp(38px,5.3vw,72px);font-weight:600;line-height:1.06;letter-spacing:-3.8px;margin:22px 0}.hero-grid h1 span{color:#6979e4}.page-view p{font-size:14px;color:#8a96ad;line-height:1.8;max-width:530px}.hero-actions{display:flex;gap:12px;margin-top:28px}.hero-actions a{display:inline-block;text-decoration:none;padding:13px 20px;border-radius:10px;font-size:12px}.cta{background:#5264e8;color:white;box-shadow:0 8px 24px #5264e826}.secondary-cta{border:1px solid #dce3f3;color:#647599;background:white}.product-scene{position:relative;padding:30px 12px;perspective:1200px}.scene-card{border:1px solid #e0e6f4;border-radius:20px;background:#ffffffdf;padding:23px;box-shadow:0 28px 80px #5364a51a;animation:demoFloat 7s ease-in-out infinite}.scene-label{font-size:10px;color:#8c98af;border-bottom:1px solid #edf0f7;padding-bottom:15px;margin-bottom:20px;display:flex;justify-content:space-between}.demo-question{background:#eef0ff;padding:14px;border-radius:10px;margin:15px 0 20px;font-size:12px;color:#6070ad}.demo-line{height:7px;border-radius:5px;background:#edf0f7;margin:11px 0;overflow:hidden}.demo-line:after{content:'';display:block;width:40%;height:100%;background:linear-gradient(90deg,transparent,#d7def9,transparent);animation:scan 4s infinite}.demo-answer{font-size:12px;line-height:1.9;color:#657798}.demo-source{display:inline-block;border:1px solid #e0e7f5;color:#8391b4;font-size:9px;padding:7px 10px;border-radius:7px;margin-top:14px}.float-label{position:absolute;right:-10px;bottom:12px;padding:13px 18px;background:white;border:1px solid #e2e8f5;border-radius:12px;box-shadow:0 10px 35px #5264a514;font-size:11px;color:#7485ab;animation:demoFloat 6s ease-in-out infinite reverse}@keyframes demoFloat{50%{transform:translateY(-12px) rotate(.6deg)}}.feature-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}.feature-card{background:#ffffffb5;border:1px solid #e2e8f3;border-radius:16px;padding:25px;transition:.25s}.feature-card:hover{transform:translateY(-6px);box-shadow:0 16px 40px #5264a510;border-color:#bcc8f1}.feature-card h3{font-size:15px;margin:15px 0 8px;color:#405478}.feature-card p{font-size:12px;margin:0}.feature-num{font-size:10px;color:#8c9aca}.page-heading{font-size:35px;letter-spacing:-1.3px;margin:15px 0}.library-page-tools{display:flex;gap:12px;align-items:center;margin:28px 0}.page-doc-list{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}.page-doc{padding:22px;background:white;border:1px solid #e1e7f4;border-radius:15px;min-width:0;animation:enter .4s ease}.page-doc h3{font-size:13px;overflow-wrap:anywhere;color:#526482}.page-doc p{font-size:11px}.page-doc button{font-size:11px}.page-footer{font-size:10px;color:#9da8bc;margin-top:45px;border-top:1px solid #e4e9f2;padding-top:20px;display:flex;justify-content:space-between}.integration-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:32px}.integration-grid .hub-card{padding:30px}.integration-grid .hub-card strong{margin-top:18px}.integration-badge{display:inline-block;background:#edf6f1;color:#5a9b7b;font-size:9px;border-radius:20px;padding:5px 9px;margin-bottom:12px}[hidden]{display:none!important}.page-note{padding:18px 22px;border:1px solid #e1e7f4;border-radius:12px;margin-top:26px;background:#fff9;font-size:12px;color:#8391ac;line-height:1.8}
+@media(max-width:820px){.site-nav{padding:0 16px;height:62px}.nav-links{gap:0}.nav-links a{padding:8px;font-size:10px}.site-wordmark{font-size:19px}.hero-grid{grid-template-columns:1fr;gap:18px}.hero-grid h1{letter-spacing:-2px}.product-scene{max-width:440px}.feature-grid,.integration-grid,.page-doc-list{grid-template-columns:1fr}.page-view{padding:32px 22px}.main{height:calc(100vh - 230px);min-height:520px}.hero-grid{margin-bottom:35px}.float-label{right:0}.page-footer{gap:20px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style></head>
+<body><div id="boot"><div class="boot-inner"><div class="boot-mark">Paperly.</div><div class="boot-track"></div><p>Opening your workspace</p></div></div>
+<nav class="site-nav" aria-label="Main navigation"><a class="site-wordmark" href="#home">Paperly<span style="color:#7c8ae3">.</span></a><div class="nav-links"><a href="#home" data-page="home">Home</a><a href="#workspace" data-page="workspace">Workspace</a><a href="#library" data-page="library">Library</a><a href="#integrations" data-page="integrations">Integrations</a></div></nav>
+<section class="page-view" id="page-home"><div class="hero-grid"><div><span class="eyebrow">A calmer way to work with knowledge</span><h1>Big documents.<br><span>Clear answers.</span><br>Better thinking.</h1><p>Your PDFs, connected and understood. Ask in your own words, explore the details, and get answers you can trace back to the page.</p><div class="hero-actions"><a class="cta" href="#workspace">Open workspace ↗</a><a class="secondary-cta" href="#integrations">Explore imports</a></div><p style="font-size:10px;margin-top:20px">PDF uploads · GitHub imports · Google Drive imports</p></div><div class="product-scene" aria-label="Illustrative document conversation"><div class="scene-card"><div class="scene-label"><span>✦ PAPERLY WORKSPACE</span><span>ILLUSTRATION</span></div><span class="demo-source">▤ research-report.pdf</span><div class="demo-question">What are the main takeaways?</div><div class="demo-answer">✧ From information to understanding</div><div class="demo-line"></div><div class="demo-line" style="width:88%"></div><div class="demo-line" style="width:64%"></div><div class="demo-answer" style="margin-top:18px">Ask naturally. Explore ideas.<br>Keep the original source in sight.</div><span class="demo-source">↗ Source references & page numbers</span></div><div class="float-label">✦ Less searching. More understanding.</div></div></div><div class="feature-grid"><div class="feature-card"><span class="feature-num">01 / IMPORT</span><h3>Your documents, together</h3><p>Upload from your device or import PDFs from GitHub and Google Drive.</p></div><div class="feature-card"><span class="feature-num">02 / CONVERSATION</span><h3>Ask like a human</h3><p>Use natural questions, Hindi or Hinglish. Query understanding helps with everyday typos.</p></div><div class="feature-card"><span class="feature-num">03 / EVIDENCE</span><h3>Follow the source</h3><p>Check the source passages and page numbers behind document answers.</p></div></div><footer class="page-footer"><span>Paperly / Your personal knowledge workspace</span><span>Built for focused work.</span></footer></section>
+<section class="page-view" id="page-library" hidden><span class="eyebrow">Your knowledge collection</span><h1 class="page-heading">Document library</h1><p>All your indexed PDFs, in one place. Imported documents are stored as local copies in this workspace.</p><div class="library-page-tools"><button class="primary" onclick="document.getElementById('fileInput').click()">＋ Upload PDF</button><button class="ghost" onclick="document.getElementById('importHub').showModal()">Import from source ↗</button><button class="ghost" onclick="refreshPageLibrary()">Refresh</button></div><div id="pageDocuments" class="page-doc-list" aria-live="polite"></div></section>
+<section class="page-view" id="page-integrations" hidden><span class="eyebrow">Extend your workspace</span><h1 class="page-heading">Knowledge has no silos.</h1><p>Bring PDFs from the tools you already use. Choose an import method below to get started.</p><div class="integration-grid"><button class="hub-card" onclick="openConnector('drive')"><span class="integration-badge">TOKEN-BASED IMPORT</span><div style="font-size:30px;color:#7b8bd7">△</div><strong>Google Drive</strong><small>Browse recent PDF files and import them into your library. Requires a Drive OAuth access token.</small><p style="font-size:11px;color:#6575d3">Connect Drive ↗</p></button><button class="hub-card" onclick="openConnector('github')"><span class="integration-badge">TOKEN-BASED IMPORT</span><div style="font-size:30px;color:#7b8bd7">⌘</div><strong>GitHub</strong><small>Browse repository folders and import PDF documentation. Requires a read-only personal access token.</small><p style="font-size:11px;color:#6575d3">Connect GitHub ↗</p></button><button class="hub-card" onclick="document.getElementById('fileInput').click()"><span class="integration-badge">READY TO USE</span><div style="font-size:30px;color:#7b8bd7">↥</div><strong>Local files</strong><small>Upload text-based PDFs directly from your device. Up to 20 MB per PDF. No external account needed.</small><p style="font-size:11px;color:#6575d3">Choose PDF ↗</p></button></div><div class="page-note">Connection details: credentials are not saved. Imports create indexed copies, not live-synced documents. One-click OAuth sign-in and other providers are not configured. For other sources, export a PDF and upload it here.</div></section>
+  <div class="app" id="workspaceView" hidden>
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none"><path d="M7 3h7l4 4v14H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.7"/><path d="M14 3v5h5M9 12h6M9 16h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </div>
+        <div><h1>Paperly<span style="color:#8ca887">.</span></h1><p>Your personal document workspace</p></div>
+      </div>
+
+      <section>
+        <div class="section-label">Your library <span class="count" id="docCount">0</span></div>
+        <div class="upload" id="dropZone">
+          <svg width="25" height="25" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 16V4m0 0L8 8m4-4 4 4M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <p>Drop a PDF here</p>
+          <small>Selectable text · up to 20 MB</small>
+          <button class="primary" id="uploadBtn" type="button">+ Upload document</button>
+          <input id="fileInput" type="file" accept="application/pdf,.pdf" hidden />
+        </div>
+      </section>
+
+      <section style="min-height:0">
+        <div class="section-label">Documents</div>
+        <input class="library-search" id="librarySearch" type="search" placeholder="Search your library…" aria-label="Search documents"><div class="doc-list" id="docList"></div>
+      </section>
+
+      <section><div class="section-label">Connected sources</div>
+<button class="connector-card" type="button" onclick="openConnector('github')"><span class="provider-icon">⌘</span><span><b>GitHub</b><small>Import repository PDFs</small></span><em>＋</em></button>
+<button class="connector-card" type="button" onclick="openConnector('drive')"><span class="provider-icon">△</span><span><b>Google Drive</b><small>Bring your PDFs together</small></span><em>＋</em></button>
+<button class="hub-trigger" onclick="document.getElementById('importHub').showModal()" type="button">＋ Open import hub</button><div style="font-size:9px;color:var(--muted);padding:9px 4px 0">PDF imports · Credentials are not saved</div></section>
+      <div class="engine">
+        <div class="engine-title"><span class="dot"></span><span id="engineTitle">Local retrieval ready</span></div>
+        <p id="engineText">TF-IDF search runs locally. Add Ollama or an OpenAI-compatible API for generated answers.</p>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div><h2>Your workspace</h2><p>Read less. Understand more.</p></div>
+        <div style="display:flex;align-items:center"><span class="workspace-pill"><i></i>AI workspace</span><button class="ghost" id="clearBtn" type="button">＋ New chat</button></div>
+      </header>
+
+      <section class="chat" id="chat" aria-live="polite">
+        <div class="welcome" id="welcome">
+          <div class="welcome-icon" aria-hidden="true">
+            <svg width="29" height="29" viewBox="0 0 24 24" fill="none"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.5 9.5 9.5 0 0 1-4-.9L3 21l1.9-5A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 10h8M8 14h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </div>
+          <h2>Your knowledge.<br><span style="color:#6979e4">A whole new perspective.</span></h2>
+          <p>Turn your documents into a conversation. Ask anything, explore ideas, and find answers—with sources to back them up.</p>
+          <div class="quick-import"><span>START WITH</span><button type="button" onclick="document.getElementById('fileInput').click()">↥ Upload PDF</button><button type="button" onclick="openConnector('drive')">△ Google Drive</button><button type="button" onclick="openConnector('github')">⌘ GitHub</button></div>
+          <div class="examples">
+            <button class="example" type="button" data-question="Summarize the most important points."><span>SUMMARY</span>Summarize the most important points.</button>
+            <button class="example" type="button" data-question="What are the key findings and conclusions?"><span>ANALYSIS</span>What are the key findings and conclusions?</button>
+            <button class="example" type="button" data-question="List the action items mentioned in the document."><span>ACTION ITEMS</span>List the action items mentioned.</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="composer-wrap">
+        <form class="composer" id="chatForm">
+          <textarea id="question" rows="1" placeholder="What would you like to understand?" aria-label="Question"></textarea>
+          <button class="send" id="sendBtn" type="submit" aria-label="Send question" disabled>
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none"><path d="m5 12 14-7-4 14-3-6-7-1Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m12 13 7-8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
+        </form>
+        <div class="composer-hint"><span>Enter to send · Shift + Enter for a new line</span><span id="chunkCount">0 passages indexed</span></div>
+      </div>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="alert"></div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let documents = [];
+    let busy = false;
+
+    function toast(message) {
+      $("toast").textContent = message;
+      $("toast").style.display = "block";
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { $("toast").style.display = "none"; }, 5000);
+    }
+
+    async function api(url, options = {}) {
+      const response = await fetch(url, options);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || `Request failed (${response.status})`);
+      return data;
+    }
+
+    async function loadHealth() {
+      try {
+        const health = await api("/api/health");
+        $("docCount").textContent = health.documents;
+        $("chunkCount").textContent = `${health.chunks} passages indexed`;
+        $("engineTitle").textContent = `${health.retriever} ready`;
+        $("engineText").textContent = health.llm_provider === "extractive"
+          ? "Extractive mode: answers are selected directly from your documents."
+          : `Retrieval is local. Answers use ${health.llm_provider} (${health.llm_model}) when available.`;
+      } catch (error) {
+        toast(error.message);
+      }
+    }
+
+    function renderDocuments() {
+      $("docCount").textContent = documents.length;
+      const list = $("docList");
+      list.replaceChildren();
+      if (!documents.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty-docs";
+        empty.textContent = "No documents yet. Upload a PDF to build your knowledge base.";
+        list.appendChild(empty);
+        return;
+      }
+      documents.forEach((doc) => {
+        const item = document.createElement("div");
+        item.className = "doc";
+        const icon = document.createElement("div");
+        icon.className = "doc-icon";
+        icon.textContent = "PDF";
+        const body = document.createElement("div");
+        body.className = "doc-body";
+        const name = document.createElement("div");
+        name.className = "doc-name";
+        name.textContent = doc.filename;
+        name.title = doc.filename;
+        const meta = document.createElement("div");
+        meta.className = "doc-meta";
+        meta.textContent = `${doc.pages} page${doc.pages === 1 ? "" : "s"} · ${doc.chunk_count} passages`;
+        body.append(name, meta);
+        const remove = document.createElement("button");
+        remove.className = "icon-btn";
+        remove.type = "button";
+        remove.title = `Delete ${doc.filename}`;
+        remove.setAttribute("aria-label", `Delete ${doc.filename}`);
+        remove.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        remove.addEventListener("click", () => deleteDocument(doc.id));
+        item.append(icon, body, remove);
+        list.appendChild(item);
+      });
+    }
+
+    async function loadDocuments() {
+      try {
+        const data = await api("/api/documents");
+        documents = data.documents;
+        renderDocuments();
+        updateSendState();
+      } catch (error) {
+        toast(error.message);
+      }
+    }
+
+    async function uploadFile(file) {
+      if (!file) return;
+      if (!file.name.toLowerCase().endsWith(".pdf")) {
+        toast("Please choose a PDF file.");
+        return;
+      }
+      $("uploadBtn").disabled = true;
+      $("uploadBtn").textContent = "Indexing...";
+      const form = new FormData();
+      form.append("file", file);
+      try {
+        await api("/api/documents", { method: "POST", body: form });
+        await Promise.all([loadDocuments(), loadHealth()]);
+        toast(`Indexed ${file.name}`);
+      } catch (error) {
+        toast(error.message);
+      } finally {
+        $("uploadBtn").disabled = false;
+        $("uploadBtn").textContent = "Choose PDF";
+        $("fileInput").value = "";
+      }
+    }
+
+    async function deleteDocument(id) {
+      try {
+        await api(`/api/documents/${id}`, { method: "DELETE" });
+        await Promise.all([loadDocuments(), loadHealth()]);
+        toast("Document deleted.");
+      } catch (error) {
+        toast(error.message);
+      }
+    }
+
+    function updateSendState() {
+      $("sendBtn").disabled = busy || !documents.length || !$("question").value.trim();
+    }
+
+    function addUserMessage(text) {
+      $("welcome")?.remove();
+      const row = document.createElement("div");
+      row.className = "message message-user";
+      const bubble = document.createElement("div");
+      bubble.className = "user-bubble";
+      bubble.textContent = text;
+      row.appendChild(bubble);
+      $("chat").appendChild(row);
+    }
+
+    function addAssistantShell() {
+      const message = document.createElement("div");
+      message.className = "message message-assistant";
+      const head = document.createElement("div");
+      head.className = "assistant-head";
+      head.innerHTML = '<div class="avatar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M5.6 18.4l2.1-2.1m8.6-8.6 2.1-2.1" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.7"/></svg></div><span class="assistant-name">RAG Studio</span><span class="mode-badge">thinking</span>';
+      const loading = document.createElement("div");
+      loading.className = "loading";
+      loading.innerHTML = '<i></i><i></i><i></i><span style="margin-left:6px">Searching documents...</span>';
+      message.append(head, loading);
+      $("chat").appendChild(message);
+      $("chat").scrollTop = $("chat").scrollHeight;
+      return { message, head, loading };
+    }
+
+    function renderAnswer(shell, data) {
+      shell.loading.remove();
+      const modeNames = {
+        openai: "OpenAI-compatible", ollama: "Ollama", extractive: "Extractive",
+        extractive_fallback: "Extractive fallback", no_results: "No results"
+      };
+      shell.head.querySelector(".mode-badge").textContent = modeNames[data.mode] || data.mode;
+      const answer = document.createElement("div");
+      answer.className = "answer";
+      answer.textContent = data.answer;
+      shell.message.appendChild(answer);
+
+      if (data.notice) {
+        const notice = document.createElement("div");
+        notice.className = "notice";
+        notice.textContent = data.notice;
+        shell.message.appendChild(notice);
+      }
+
+      if (data.sources?.length) {
+        const sources = document.createElement("div");
+        sources.className = "sources";
+        data.sources.forEach((source, index) => {
+          const card = document.createElement("div");
+          card.className = "source";
+          const top = document.createElement("div");
+          top.className = "source-top";
+          const name = document.createElement("span");
+          name.className = "source-name";
+          name.textContent = `[Source ${index + 1}] ${source.filename}`;
+          const page = document.createElement("span");
+          page.className = "source-page";
+          page.textContent = `Page ${source.page}`;
+          top.append(name, page);
+          const text = document.createElement("div");
+          text.className = "source-text";
+          text.textContent = source.snippet;
+          card.append(top, text);
+          sources.appendChild(card);
+        });
+        shell.message.appendChild(sources);
+      }
+      $("chat").scrollTop = $("chat").scrollHeight;
+    }
+
+    async function sendQuestion(question) {
+      const text = question.trim();
+      if (!text || busy || !documents.length) return;
+      busy = true;
+      updateSendState();
+      addUserMessage(text);
+      $("question").value = "";
+      autoResize();
+      const shell = addAssistantShell();
+      try {
+        const data = await api("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question: text })
+        });
+        renderAnswer(shell, data);
+      } catch (error) {
+        shell.loading.remove();
+        shell.head.querySelector(".mode-badge").textContent = "Error";
+        const answer = document.createElement("div");
+        answer.className = "answer";
+        answer.textContent = error.message;
+        shell.message.appendChild(answer);
+      } finally {
+        busy = false;
+        updateSendState();
+        $("question").focus();
+      }
+    }
+
+    function autoResize() {
+      const area = $("question");
+      area.style.height = "auto";
+      area.style.height = `${Math.min(area.scrollHeight, 150)}px`;
+    }
+
+    $("uploadBtn").addEventListener("click", () => $("fileInput").click());
+    $("fileInput").addEventListener("change", (event) => uploadFile(event.target.files[0]));
+    ["dragenter", "dragover"].forEach((name) => $("dropZone").addEventListener(name, (event) => {
+      event.preventDefault(); $("dropZone").classList.add("drag");
+    }));
+    ["dragleave", "drop"].forEach((name) => $("dropZone").addEventListener(name, (event) => {
+      event.preventDefault(); $("dropZone").classList.remove("drag");
+    }));
+    $("dropZone").addEventListener("drop", (event) => uploadFile(event.dataTransfer.files[0]));
+    $("chatForm").addEventListener("submit", (event) => {
+      event.preventDefault(); sendQuestion($("question").value);
+    });
+    $("question").addEventListener("input", () => { autoResize(); updateSendState(); });
+    $("question").addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault(); sendQuestion($("question").value);
+      }
+    });
+    document.querySelectorAll(".example").forEach((button) => button.addEventListener("click", () => {
+      if (!documents.length) { toast("Upload a PDF first."); return; }
+      sendQuestion(button.dataset.question);
+    }));
+    $("clearBtn").addEventListener("click", () => {
+      $("chat").replaceChildren();
+      const welcome = document.createElement("div");
+      welcome.className = "welcome";
+      welcome.id = "welcome";
+      welcome.innerHTML = '<div class="welcome-icon">✦</div><h2>Your knowledge.<br><span style="color:#6979e4">A whole new perspective.</span></h2><p>Ask another question. Your uploaded documents are still in the knowledge base.</p>';
+      $("chat").appendChild(welcome);
+    });
+
+    Promise.all([loadHealth(), loadDocuments()]);
+  </script>
+
+<dialog id="connectorDialog" aria-labelledby="connectorTitle">
+<h2 id="connectorTitle">Connect a source</h2><p id="connectorHelp"></p>
+<label for="connectorToken">Access token (not saved)</label><input id="connectorToken" type="password" autocomplete="off" placeholder="Paste your access token" />
+<div id="repoFields"><label for="connectorRepo">Repository</label><input id="connectorRepo" placeholder="owner/repository"/><label for="connectorPath">Folder path (optional)</label><input id="connectorPath" placeholder="docs"/></div>
+<div class="connection-actions"><button type="button" class="primary" id="browseRemote">Connect & browse</button><button type="button" class="ghost" id="closeConnector">Disconnect & close</button></div>
+<div class="connection-status" role="status" id="connectionStatus">Not connected</div><div id="remoteList" class="remote-list"></div>
+</dialog>
+<script>
+window.addEventListener('load',()=>{const b=document.getElementById('boot');b.style.opacity='0';setTimeout(()=>b.remove(),450)});
+let currentProvider='github'; const cd=document.getElementById('connectorDialog'), statusEl=document.getElementById('connectionStatus'), remoteList=document.getElementById('remoteList'), browseBtn=document.getElementById('browseRemote');
+function openConnector(provider){currentProvider=provider;document.getElementById('connectorTitle').textContent='Connect '+(provider==='github'?'GitHub':'Google Drive');document.getElementById('connectorHelp').textContent=provider==='github'?'Use a fine-grained GitHub personal access token with Contents: Read access to the selected repository. Only PDF files are indexed.':'Use a Google OAuth access token with drive.readonly scope. Tokens expire, typically after one hour. Browse shows up to 100 recent PDFs. One-click Google sign-in requires an OAuth app configuration.';document.getElementById('repoFields').hidden=provider!=='github';statusEl.textContent='Not connected · Credentials stay in memory until this dialog closes.';remoteList.replaceChildren();cd.showModal()}
+function connectorPayload(){return{provider:currentProvider,token:document.getElementById('connectorToken').value.trim(),repository:document.getElementById('connectorRepo').value.trim(),path:document.getElementById('connectorPath').value.trim()}}
+async function remoteCall(action,payload){const r=await fetch('/api/connectors/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});let data=await r.json();if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:'Check your connection details');return data}
+browseBtn.onclick=async()=>{browseBtn.disabled=true;browseBtn.classList.add('connecting');statusEl.textContent='Connecting to provider…';remoteList.replaceChildren();try{const data=await remoteCall('browse',connectorPayload());statusEl.textContent='Connected · '+data.files.length+' items found'+(data.note?' · '+data.note:'');for(const f of data.files){const btn=document.createElement('button');btn.type='button';btn.className='remote-item';btn.textContent=(f.kind==='folder'?'▸ ':'↓ ')+f.name;btn.onclick=async()=>{if(f.kind==='folder'){document.getElementById('connectorPath').value=f.path;browseBtn.click();return}btn.disabled=true;statusEl.textContent='Downloading and indexing '+f.name+'…';try{await remoteCall('import',{...connectorPayload(),path:f.path||'',file_id:f.id||''});statusEl.textContent='Imported '+f.name+' · Ready to chat';btn.textContent='✓ '+f.name;await loadDocuments();await loadHealth()}catch(e){statusEl.textContent=e.message;btn.disabled=false}};remoteList.append(btn)}}catch(e){statusEl.textContent=e.message}finally{browseBtn.disabled=false;browseBtn.classList.remove('connecting')}};
+document.getElementById('closeConnector').onclick=()=>cd.close();cd.addEventListener('close',()=>{document.getElementById('connectorToken').value='';remoteList.replaceChildren();statusEl.textContent='Not connected'});
+</script>
+
+<dialog id="importHub" aria-labelledby="hubTitle"><div style="display:flex;justify-content:space-between;align-items:center"><h2 id="hubTitle">Bring your knowledge together</h2><button type="button" class="ghost" onclick="document.getElementById('importHub').close()" aria-label="Close import hub">✕</button></div><p>One workspace for your PDFs. Choose a source to get started.</p><div class="hub-grid"><button class="hub-card" type="button" onclick="document.getElementById('importHub').close();document.getElementById('fileInput').click()">↥<strong>From your computer</strong><small>Upload a text-based PDF.<br>Up to 20 MB per document.</small></button><button class="hub-card" type="button" onclick="document.getElementById('importHub').close();openConnector('drive')">△<strong>Google Drive</strong><small>Browse recent PDFs.<br>OAuth access token required.</small></button><button class="hub-card" type="button" onclick="document.getElementById('importHub').close();openConnector('github')">⌘<strong>GitHub</strong><small>Explore repository folders.<br>Read-only token required.</small></button><div class="hub-card" style="background:#f2f4fa"><strong style="font-size:12px">More sources, honestly.</strong><small>Other providers aren't configured yet. Download a PDF from your source and upload it here.</small></div></div><p>Imports create an indexed copy. Live sync and one-click OAuth sign-in are not enabled.</p></dialog>
+<script>
+const librarySearch=document.getElementById('librarySearch');function filterLibrary(){const q=librarySearch.value.toLowerCase();document.querySelectorAll('#docList .doc').forEach(d=>d.hidden=!d.textContent.toLowerCase().includes(q))}librarySearch.addEventListener('input',filterLibrary);new MutationObserver(filterLibrary).observe(document.getElementById('docList'),{childList:true});
+document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}}));
+</script>
+<script>
+async function refreshPageLibrary(){const target=document.getElementById('pageDocuments');target.textContent='Loading your library…';try{const r=await fetch('/api/documents');if(!r.ok)throw Error('Unable to load library');const data=await r.json();target.replaceChildren();if(!data.documents.length){target.textContent='Your library is empty. Upload a PDF to start.';return}for(const d of data.documents){const card=document.createElement('article');card.className='page-doc';const icon=document.createElement('span');icon.textContent='▤ PDF';icon.className='eyebrow';const title=document.createElement('h3');title.textContent=d.filename;const meta=document.createElement('p');meta.textContent=d.pages+' pages · '+d.chunk_count+' passages';const btn=document.createElement('button');btn.className='ghost';btn.textContent='Open workspace ↗';btn.onclick=()=>location.hash='workspace';const del=document.createElement('button');del.className='ghost';del.style.marginLeft='7px';del.textContent='Delete';del.onclick=async()=>{if(!confirm('Delete this document from the workspace?'))return;del.disabled=true;try{const r=await fetch('/api/documents/'+encodeURIComponent(d.id),{method:'DELETE'});if(!r.ok)throw Error('Unable to delete');await loadDocuments();await loadHealth();await refreshPageLibrary()}catch(e){toast(e.message);del.disabled=false}};card.append(icon,title,meta,btn,del);target.append(card)}}catch(e){target.textContent=e.message}}
+function routePage(){let page=location.hash.slice(1)||'home';if(!['home','workspace','library','integrations'].includes(page))page='home';for(const p of ['home','library','integrations'])document.getElementById('page-'+p).hidden=p!==page;document.getElementById('workspaceView').hidden=page!=='workspace';document.querySelectorAll('[data-page]').forEach(a=>{a.classList.toggle('active',a.dataset.page===page);if(a.dataset.page===page)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});if(page==='library')refreshPageLibrary();document.title='Paperly · '+page.charAt(0).toUpperCase()+page.slice(1);window.scrollTo(0,0)}window.addEventListener('hashchange',routePage);routePage();
+</script>
+<style>
+.pet-launcher{position:fixed;right:24px;bottom:23px;z-index:80;width:62px;height:62px;border-radius:23px;border:1px solid #97a5ff;background:linear-gradient(145deg,#7989f6,#4d5ed4);box-shadow:0 9px 30px #3d4fb83b;display:grid;place-items:center;cursor:pointer;animation:petBob 5s ease-in-out infinite;color:white}.pet-launcher:hover{transform:translateY(-5px);box-shadow:0 14px 35px #3d4fb84b}.pet-launcher:before{content:'';position:absolute;inset:-5px;border:1px solid #9aa9fa50;border-radius:27px;pointer-events:none}.pet-online{position:absolute;width:10px;height:10px;background:#7cddb6;border:2px solid #f7f9fc;border-radius:50%;right:1px;bottom:2px}.pet-svg{width:42px;height:42px;overflow:visible}.pet-eye{transform-origin:center;animation:petBlink 6s infinite}.pet-antenna{animation:petSignal 3s infinite}@keyframes petBob{50%{translate:0 -5px}}@keyframes petBlink{0%,42%,46%,100%{scale:1 1}44%{scale:1 .12}}@keyframes petSignal{50%{opacity:.4}}.pet-tooltip{position:absolute;right:76px;white-space:nowrap;background:white;border:1px solid #e2e7f4;border-radius:12px;padding:10px 14px;color:#65759a;font-size:11px;box-shadow:0 5px 20px #223e6c0d;transition:opacity .2s}.pet-panel{position:fixed;right:24px;bottom:100px;width:min(365px,calc(100vw - 32px));height:min(510px,calc(100dvh - 135px));z-index:81;border:1px solid #dfe5f3;border-radius:22px;box-shadow:0 24px 100px #26396630;background:#fafbff;display:flex;flex-direction:column;overflow:hidden;animation:enter .25s ease}.pet-header{display:flex;align-items:center;gap:10px;padding:18px;background:white;border-bottom:1px solid #e9edf6}.pet-header strong{font-size:13px;color:#384d79}.pet-header small{font-size:10px;display:block;color:#93a0ba;margin-top:3px}.pet-header-icon{width:37px;height:37px;display:grid;place-items:center;background:#edf0ff;border-radius:12px;color:#6675d5;font-size:22px}.pet-header button{margin-left:auto;border:0;background:#f0f3fa;color:#8591a8;border-radius:8px;padding:6px 9px}.pet-messages{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px;scroll-behavior:smooth}.pet-message{max-width:94%;font-size:12px;line-height:1.7;background:white;border:1px solid #e6eaf5;color:#667798;padding:12px 14px;border-radius:12px 12px 12px 3px;white-space:pre-wrap;animation:enter .2s ease}.pet-message.user{align-self:flex-end;background:#e9edff;color:#5968a6;border-color:#e0e6ff;border-radius:12px 12px 3px 12px}.pet-chips{display:flex;gap:6px;flex-wrap:wrap;padding:0 16px 12px}.pet-chips button{border:1px solid #dfe5f6;background:white;color:#7b8aba;font-size:10px;border-radius:20px;padding:7px 10px}.pet-chips button:hover{border-color:#9faff3;background:#f0f3ff}.pet-form{display:flex;gap:7px;padding:12px 14px;background:white;border-top:1px solid #e6ebf5}.pet-form input{flex:1;min-width:0;border:1px solid #e3e8f5;border-radius:10px;padding:11px;font-size:11px;color:#55688c;background:#fafbff;outline:none}.pet-form input:focus{border-color:#a4b2f2}.pet-form button{border:0;border-radius:10px;background:#6575e0;color:white;padding:0 14px}.pet-disclaimer{text-align:center;font-size:9px;color:#a1abc0;padding:0 8px 10px;background:white}.pet-route{align-self:flex-start;border:1px solid #dfe5f6;background:white;color:#6476be;padding:8px 11px;border-radius:8px;font-size:11px}.pet-launcher[aria-expanded=true] .pet-tooltip{display:none}@media(max-width:820px){.pet-launcher{right:16px;bottom:16px;width:52px;height:52px;border-radius:18px}.pet-tooltip{display:none}.pet-panel{right:16px;bottom:80px}}@media(prefers-reduced-motion:reduce){.pet-launcher,.pet-eye,.pet-antenna,.pet-message{animation:none!important}}
+</style>
+<button type="button" class="pet-launcher" id="petLauncher" aria-label="Open Paperly help assistant" aria-expanded="false" aria-controls="petPanel"><span class="pet-tooltip" id="petTooltip">Need a hand? Ask Pip ✦</span><svg class="pet-svg" viewBox="0 0 60 60" fill="none" aria-hidden="true"><path d="M30 15v-5" stroke="white" stroke-width="2.5"/><circle class="pet-antenna" cx="30" cy="7" r="3" fill="#bcefdc"/><rect x="9" y="16" width="42" height="33" rx="13" fill="#f1f3ff"/><rect x="15" y="23" width="30" height="17" rx="8" fill="#6878df"/><ellipse class="pet-eye" cx="24" cy="30" rx="2" ry="3" fill="white"/><ellipse class="pet-eye" cx="37" cy="30" rx="2" ry="3" fill="white"/><path d="M27 36q3 2 6 0" stroke="white" stroke-width="1.6" stroke-linecap="round"/><path d="M5 28v9m50-9v9" stroke="#c5ceff" stroke-width="4" stroke-linecap="round"/><path d="M20 49v4m20-4v4" stroke="#c5ceff" stroke-width="3" stroke-linecap="round"/></svg><span class="pet-online"></span></button>
+<section class="pet-panel" id="petPanel" aria-label="Pip app support" hidden><header class="pet-header"><div class="pet-header-icon">✦</div><div><strong>Pip · Your Paperly guide</strong><small>Automated app help · Not live support</small></div><button type="button" id="petClose" aria-label="Close help">✕</button></header><div class="pet-messages" id="petMessages" role="log" aria-live="polite"></div><div class="pet-chips"><button type="button" data-help="Upload a PDF">Upload PDF</button><button type="button" data-help="Connect Google Drive">Google Drive</button><button type="button" data-help="Connect GitHub">GitHub</button><button type="button" data-help="Chat error help">Fix an issue</button></div><form class="pet-form" id="petForm"><input id="petInput" aria-label="Ask for app help" maxlength="600" placeholder="Ask about uploads, imports, chat…" autocomplete="off"><button type="submit" aria-label="Send help question">↑</button></form><div class="pet-disclaimer">Guided help, not a human agent. Never share passwords or tokens here.</div></section>
+<script>
+(()=>{const launcher=document.getElementById('petLauncher'),panel=document.getElementById('petPanel'),input=document.getElementById('petInput'),messages=document.getElementById('petMessages');let welcomed=false;function add(text,user=false){const el=document.createElement('div');el.className='pet-message'+(user?' user':'');el.textContent=text;messages.append(el);messages.scrollTop=messages.scrollHeight}function action(label,fn){const b=document.createElement('button');b.type='button';b.className='pet-route';b.textContent=label;b.onclick=fn;messages.append(b);messages.scrollTop=messages.scrollHeight}function toggle(open){panel.hidden=!open;launcher.setAttribute('aria-expanded',String(open));if(open){if(!welcomed){add('Hi, I’m Pip! 👋 Main Paperly use karne mein help kar sakta hoon—PDF uploads, GitHub/Drive imports aur chat issues.\n\nAapko kis cheez mein help chahiye?');welcomed=true}input.focus()}else launcher.focus()}launcher.onclick=()=>toggle(panel.hidden);document.getElementById('petClose').onclick=()=>toggle(false);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)toggle(false)});setTimeout(()=>{document.getElementById('petTooltip').style.opacity='0'},12000);
+function reply(q){if(!q.trim())return;add(q,true);input.value='';const t=q.toLowerCase();if(/(token|password|secret|gsk_|ghp_|github_pat_|ya29\.)/.test(t)&&/(gsk_|ghp_|github_pat_|ya29\.)/.test(t)){messages.lastChild.textContent='[Possible credential hidden]';add('Please tokens yahan paste mat karein. Agar real credential share hua hai, provider par revoke/rotate karein. Token sirf connector dialog mein enter karein.');return}if(/github|repo|git hub/.test(t)){add('GitHub se PDF import:\n1. Read-only fine-grained personal access token banayein (Contents: Read).\n2. Connector mein owner/repository aur optional folder enter karein.\n3. Connect & browse par click karke PDF select karein.\n\nLarge GitHub files ke liye manual download/upload use karein.');action('Open GitHub connector ↗',()=>openConnector('github'))}else if(/drive|google/.test(t)){add('Google Drive import ke liye drive.readonly permission wala OAuth access token chahiye. Connector mein token enter karein, phir browse karke PDF import karein.\n\nTokens expire hote hain. One-click Google login abhi configured nahi hai.');action('Open Google Drive connector ↗',()=>openConnector('drive'))}else if(/upload|pdf|file|document|scan|ocr/.test(t)){add('Text-based PDF upload karein (maximum 20 MB). Upload ke baad passages index hote hain aur document Library mein milta hai.\n\nScanned/image PDFs ke liye pehle OCR chahiye. Password-protected PDFs supported nahi hain.');action('Choose a PDF ↥',()=>document.getElementById('fileInput').click());action('View library ↗',()=>{location.hash='library';toggle(false)})}else if(/error|issue|problem|nahi|nhi|fail|unavailable|help/.test(t)){add('Quick troubleshooting:\n• PDF upload: selectable text, no password, under 20 MB.\n• Connector: token expiry aur permissions check karein.\n• “LLM unavailable”: provider temporarily fail/rate-limit ho sakta hai; local extractive fallback mil sakta hai.\n• Missing answer: Library mein PDF check karein, phir specific question poochein.\n\nExact error bata sakte hain—password ya token share na karein.')}else if(/chat|question|answer|sawal|summary|summar|hindi/.test(t)){add('Workspace mein PDF se related question poochein—Hindi/Hinglish aur everyday typos supported hain. Answers ke neeche source passages aur page numbers milte hain.\n\nDocument content ke answers ke liye main Workspace chat use karein; yeh panel sirf app help hai.');action('Open workspace ↗',()=>{location.hash='workspace';toggle(false)})}else if(/human|agent|contact|support|ticket/.test(t)){add('Main automated guided-help assistant hoon, human agent nahi. Live support, ticket creation aur contact service abhi configured nahi hain. Upload, connectors ya chat issue batayein; main available steps bata sakta hoon.')}else{add('Main app-help guide hoon, general AI ya document-answering bot nahi. Upload, Google Drive, GitHub, ya chat error mein se kis cheez par help chahiye?\n\nPDF ke content ka question Workspace chat mein poochein.');action('Open workspace ↗',()=>{location.hash='workspace';toggle(false)})}}document.getElementById('petForm').onsubmit=e=>{e.preventDefault();reply(input.value)};document.querySelectorAll('[data-help]').forEach(b=>b.onclick=()=>reply(b.dataset.help));})();
+</script>
+</body>
+</html>
