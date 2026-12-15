@@ -15,11 +15,21 @@ A working Retrieval-Augmented Generation app for PDF documents. It uses local TF
 
 ## Quick start
 
+**Windows (one command):** From the project folder, double-click `run.bat`, or run this in PowerShell:
+
+```powershell
+.\run.bat
+```
+
+The launcher creates `.venv` and installs the Python dependencies on first run, then reuses them. It defaults to Ollama with `qwen2.5:3b`, checks the local Ollama server and attempts to start it if needed, then runs the app. If Ollama is not installed or does not respond, the app still starts and clearly reports that it will use extractive fallback. If you use a different Ollama model, set `OLLAMA_MODEL` in PowerShell before launching. Keep the terminal window open; open <http://127.0.0.1:8000> in your browser and press Ctrl+C in the terminal to stop the server.
+
+**macOS/Linux:**
+
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 Open <http://localhost:8000>.
