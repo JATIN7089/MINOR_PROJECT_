@@ -226,6 +226,9 @@ def test_multilingual_model_query_and_answer(tmp_path: Path, monkeypatch: pytest
         assert 'राजस्व' in query and 'revenue growth' in query and not summary
         answer = asyncio.run(service._generate_with_llm('राजस्व कितना बढ़ा?', [source], provider, 'hi'))
         assert '[Source 1]' in answer
+        if provider == 'ollama':
+            assert calls[-1][1]['keep_alive'] == '5m'
+            assert calls[-1][1]['options']['num_ctx'] == 4096
         assert 'Hindi (Devanagari)' in calls[-1][1]['messages'][0]['content']
         asyncio.run(service._generate_with_llm('hola', [source], provider, 'auto'))
         assert "Detect the original question's language" in calls[-1][1]['messages'][0]['content']
@@ -241,7 +244,7 @@ def test_model_failure_is_honest_about_translation(tmp_path: Path, monkeypatch: 
     monkeypatch.setattr(service, '_generate_with_llm', fail)
     result = asyncio.run(service.answer('revenue growth', language='hi'))
     assert result['mode'] == 'extractive_fallback'
-    assert 'without translation' in result['notice']
+    assert 'original document passages' in result['notice']
     assert result['sources']
 
 
@@ -269,3 +272,69 @@ def test_summary_sources_marked_representative(tmp_path: Path) -> None:
     service.add_pdf('report.pdf', make_pdf('A document with key information, insights and conclusions.'))
     response = asyncio.run(service.answer('summarize this document'))
     assert response['sources'][0]['score_kind'] == 'representative'
+
+
+def test_ollama_failure_returns_actionable_diagnostic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dataclasses import replace
+    import httpx
+
+    service = RAGService(replace(settings_for(tmp_path), llm_provider='ollama',
+                                 ollama_base_url='http://127.0.0.1:11434',
+                                 ollama_model='qwen2.5:3b'))
+    service.add_pdf('report.pdf', make_pdf('Swiggy connects restaurants, delivery partners, and customers.'))
+    async def original_query(question):
+        return question, False
+    async def unavailable(*args, **kwargs):
+        raise httpx.ConnectError('connection refused')
+    monkeypatch.setattr(service, '_understand_query', original_query)
+    monkeypatch.setattr(service, '_generate_with_llm', unavailable)
+
+    result = asyncio.run(service.answer('Tell me about Swiggy'))
+    assert result['mode'] == 'extractive_fallback'
+    assert 'Could not connect to Ollama at http://127.0.0.1:11434' in result['notice']
+    assert 'qwen2.5:3b' not in result['notice']  # Don't falsely blame the model on a connection error.
+    assert result['sources']
+
+
+def test_default_ollama_url_is_ipv4_loopback(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.config import Settings
+    monkeypatch.delenv('OLLAMA_BASE_URL', raising=False)
+    assert Settings.from_env().ollama_base_url == 'http://127.0.0.1:11434'
+
+
+def test_ollama_missing_model_message(tmp_path: Path) -> None:
+    from dataclasses import replace
+    import httpx
+
+    service = RAGService(replace(settings_for(tmp_path), llm_provider='ollama', ollama_model='qwen2.5:3b'))
+    request = httpx.Request('POST', 'http://127.0.0.1:11434/api/chat')
+    response = httpx.Response(404, request=request, text='model not found')
+    error = httpx.HTTPStatusError('not found', request=request, response=response)
+    notice = service._llm_failure_notice('ollama', error)
+    assert 'ollama pull qwen2.5:3b' in notice
+
+
+def test_ollama_health_checks_reachability_and_installed_model(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dataclasses import replace
+    import httpx
+    from app.rag import RAGService
+
+    settings = replace(settings_for(tmp_path), llm_provider='ollama', ollama_model='qwen2.5:3b')
+    service = RAGService(settings)
+    calls = []
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            calls.append(kwargs)
+        async def __aenter__(self): return self
+        async def __aexit__(self, *args): pass
+        async def get(self, url):
+            assert url == 'http://localhost:11434/api/tags'
+            return httpx.Response(200, json={'models': [{'name': 'qwen2.5:3b'}]},
+                                  request=httpx.Request('GET', url))
+
+    monkeypatch.setattr('app.rag.httpx.AsyncClient', FakeClient)
+    status = asyncio.run(service.health_status())
+    assert status['llm_reachable'] is True
+    assert status['llm_model_available'] is True
+    assert calls[0]['trust_env'] is False

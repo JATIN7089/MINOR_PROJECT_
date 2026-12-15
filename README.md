@@ -15,11 +15,21 @@ A working Retrieval-Augmented Generation app for PDF documents. It uses local TF
 
 ## Quick start
 
+**Windows (one command):** From the project folder, double-click `run.bat`, or run this in PowerShell:
+
+```powershell
+.\run.bat
+```
+
+The launcher creates `.venv` and installs the Python dependencies on first run, then reuses them. It defaults to Ollama with `qwen2.5:3b`, checks the local Ollama server and attempts to start it if needed, then runs the app. If Ollama is not installed or does not respond, the app still starts and clearly reports that it will use extractive fallback. If you use a different Ollama model, set `OLLAMA_MODEL` in PowerShell before launching. Keep the terminal window open; open <http://127.0.0.1:8000> in your browser and press Ctrl+C in the terminal to stop the server.
+
+**macOS/Linux:**
+
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 Open <http://localhost:8000>.
@@ -28,20 +38,30 @@ The app starts in extractive mode if no LLM is configured. That means answers ar
 
 ## Use Ollama (local LLM)
 
-Install Ollama, pull a model, and start Ollama:
+Install Ollama, pull a model, and make sure Ollama is running (the Windows installer normally starts it automatically):
 
 ```bash
-ollama pull llama3.2
+ollama pull qwen2.5:3b
+# Only run this if Ollama is not already running:
 ollama serve
 ```
 
-Then run the app with:
+Then run the app with these PowerShell commands on Windows (set the variables in the same terminal used to start the app):
 
-```bash
-OLLAMA_MODEL=llama3.2 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```powershell
+$env:RAG_LLM_PROVIDER="ollama"
+$env:OLLAMA_MODEL="qwen2.5:3b"
+$env:OLLAMA_BASE_URL="http://127.0.0.1:11434"
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-If Ollama is unavailable when a question is asked, the app automatically returns an extractive answer.
+On macOS/Linux, run:
+
+```bash
+RAG_LLM_PROVIDER=ollama OLLAMA_MODEL=qwen2.5:3b uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+The chat request allows up to three minutes for a cold/local model to answer and keeps Ollama warm for five minutes. If generation still fails, the chat response gives a specific connection, timeout, or missing-model hint, and the app terminal logs the underlying error. `/api/health` reports the configured provider and model and checks whether local Ollama is reachable and has that model installed. Ollama calls bypass system HTTP proxies so local requests are not accidentally routed through one.
 
 ## Use an OpenAI-compatible API
 
@@ -68,7 +88,7 @@ export OPENAI_MODEL="llama-3.3-70b-versatile"
 | `RAG_CHUNK_OVERLAP` | `180` | Overlapping characters between chunks |
 | `RAG_TOP_K` | `4` | Passages retrieved per question |
 | `RAG_LLM_PROVIDER` | `auto` | `auto`, `ollama`, `openai`, or `extractive` |
-| `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama server URL |
+| `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Ollama server URL |
 | `OLLAMA_MODEL` | `llama3.2` | Ollama model name |
 | `OPENAI_API_KEY` | unset | OpenAI-compatible API key |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible base URL |
