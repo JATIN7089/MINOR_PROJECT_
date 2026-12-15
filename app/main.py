@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,6 +13,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .config import Settings
+from .auth import create_auth_router
+from .help import help_reply
 from .rag import RAGService
 
 
@@ -40,16 +43,37 @@ app.add_middleware(
 
 static_dir = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=static_dir), name="static")
+app.include_router(create_auth_router(settings.data_dir))
+
+
+Language = Literal["auto", "en", "hi", "hinglish", "bn", "ta", "te", "mr", "ur", "es", "fr", "de", "pt", "ar", "zh", "ja"]
 
 
 class ChatRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=4000)
     top_k: int | None = Field(default=None, ge=1, le=10)
+    language: Language = "auto"
+
+
+class HelpRequest(BaseModel):
+    topic: Literal["welcome", "github", "drive", "upload", "error", "chat", "support", "other", "secret"]
+    language: Language = "auto"
+
+
+@app.post("/api/help/reply")
+async def pip_reply(request: HelpRequest) -> dict:
+    return await help_reply(settings, request.topic, request.language)
 
 
 @app.get("/")
 async def index() -> FileResponse:
-    return FileResponse(static_dir / "index.html")
+    frontend = static_dir / "frontend" / "index.html"
+    return FileResponse(frontend if frontend.is_file() else static_dir / "index.html")
+
+
+@app.get("/login")
+async def login_page() -> FileResponse:
+    return FileResponse(static_dir / "auth.html")
 
 
 @app.get("/api/health")
@@ -72,6 +96,14 @@ async def upload_document(file: UploadFile = File(...)) -> dict:
     return {"document": document.__dict__}
 
 
+@app.get("/api/documents/{doc_id}/file")
+async def preview_document(doc_id: str) -> FileResponse:
+    path = rag_service.document_path(doc_id)
+    if not path:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return FileResponse(path, media_type="application/pdf", headers={"Content-Disposition": "inline"})
+
+
 @app.delete("/api/documents/{doc_id}")
 async def delete_document(doc_id: str) -> dict:
     if not rag_service.delete_document(doc_id):
@@ -84,7 +116,7 @@ async def chat(request: ChatRequest) -> dict:
     question = request.question.strip()
     if not question:
         raise HTTPException(status_code=400, detail="Question cannot be empty")
-    return await rag_service.answer(question, request.top_k)
+    return await rag_service.answer(question, request.top_k, request.language)
 
 # Credentials are request-scoped: never written to disk or returned to clients.
 import base64

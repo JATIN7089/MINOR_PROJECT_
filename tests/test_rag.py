@@ -169,3 +169,103 @@ def test_connector_browse_and_import(tmp_path, monkeypatch):
     assert result.status_code == 200
     assert main.rag_service.list_documents()
     assert client.post('/api/connectors/browse',json={**payload,'repository':'../repo'}).status_code == 400
+
+
+def test_multilingual_local_retrieval_and_fallback(tmp_path: Path) -> None:
+    from app.rag import Chunk, _is_summary_query, _unicode_tokens
+
+    service = RAGService(settings_for(tmp_path))
+    service.chunks = [Chunk(text='वार्षिक रिपोर्ट में राजस्व में वृद्धि और बेहतर परिणाम बताए गए हैं।',
+                            doc_id='1', filename='report.pdf', page=1, chunk_index=0)]
+    service._rebuild_index()
+    assert 'राजस्व' in _unicode_tokens('राजस्व में वृद्धि')
+    assert service.search('राजस्व में वृद्धि', 2)
+    result = asyncio.run(service.answer('राजस्व में वृद्धि', language='hi'))
+    assert result['sources']
+    assert result['language'] == 'hi'
+    assert 'without translation' in result['notice']
+    assert _is_summary_query('इसका सारांश बताओ')
+    assert not _is_summary_query('इसमें राजस्व कितना है?')
+
+
+def test_language_api_validation_and_no_results(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.main as main
+    monkeypatch.setattr(main, 'rag_service', RAGService(settings_for(tmp_path)))
+    client = TestClient(main.app)
+    result = client.post('/api/chat', json={'question': 'नमस्ते', 'language': 'hi'})
+    assert result.status_code == 200
+    assert result.json()['language'] == 'hi'
+    assert 'Cross-language' in result.json()['notice']
+    assert client.post('/api/chat', json={'question': 'hi', 'language': 'unknown'}).status_code == 422
+    assert client.post('/api/chat', json={'question': 'hi'}).json()['language'] == 'auto'
+
+
+def test_multilingual_model_query_and_answer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dataclasses import replace
+    import httpx
+    import json
+    from app.rag import SearchResult
+
+    calls = []
+    class FakeClient:
+        def __init__(self, **kwargs): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *args): pass
+        async def post(self, url, **kwargs):
+            calls.append((url, kwargs['json']))
+            if url.endswith('/api/chat'):
+                content = json.dumps({'query': 'revenue growth', 'summary': False}) if kwargs['json'].get('format') == 'json' else 'राजस्व बढ़ा [Source 1]'
+                return httpx.Response(200, json={'message': {'content': content}}, request=httpx.Request('POST', url))
+            content = json.dumps({'query': 'revenue growth', 'summary': False}) if 'response_format' in kwargs['json'] else 'राजस्व बढ़ा [Source 1]'
+            return httpx.Response(200, json={'choices': [{'message': {'content': content}}]}, request=httpx.Request('POST', url))
+    monkeypatch.setattr('app.rag.httpx.AsyncClient', FakeClient)
+    source = SearchResult('Revenue grew.', '1', 'report.pdf', 1, 0, 0.8)
+    for provider in ('ollama', 'openai'):
+        service = RAGService(replace(settings_for(tmp_path / provider), llm_provider=provider, openai_api_key='test'))
+        query, summary = asyncio.run(service._understand_query('राजस्व कितना बढ़ा?'))
+        assert 'राजस्व' in query and 'revenue growth' in query and not summary
+        answer = asyncio.run(service._generate_with_llm('राजस्व कितना बढ़ा?', [source], provider, 'hi'))
+        assert '[Source 1]' in answer
+        assert 'Hindi (Devanagari)' in calls[-1][1]['messages'][0]['content']
+        asyncio.run(service._generate_with_llm('hola', [source], provider, 'auto'))
+        assert "Detect the original question's language" in calls[-1][1]['messages'][0]['content']
+
+
+def test_model_failure_is_honest_about_translation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dataclasses import replace
+    service = RAGService(replace(settings_for(tmp_path), llm_provider='ollama'))
+    service.add_pdf('revenue.pdf', make_pdf('Annual revenue grew by fifteen percent during the year.'))
+    async def fail(*args, **kwargs):
+        raise RuntimeError('offline')
+    monkeypatch.setattr(service, '_understand_query', lambda q: _async_query(q))
+    monkeypatch.setattr(service, '_generate_with_llm', fail)
+    result = asyncio.run(service.answer('revenue growth', language='hi'))
+    assert result['mode'] == 'extractive_fallback'
+    assert 'without translation' in result['notice']
+    assert result['sources']
+
+
+async def _async_query(q):
+    return q, False
+
+
+def test_document_preview_and_metadata(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.main as main
+    monkeypatch.setattr(main, 'rag_service', RAGService(settings_for(tmp_path)))
+    client = TestClient(main.app)
+    pdf = make_pdf('This is a valid PDF used for preview and file size testing.')
+    doc = client.post('/api/documents', files={'file': ('test.pdf', pdf, 'application/pdf')}).json()['document']
+    listed = client.get('/api/documents').json()['documents'][0]
+    assert listed['size_bytes'] == len(pdf)
+    response = client.get(f"/api/documents/{doc['id']}/file")
+    assert response.status_code == 200 and response.content == pdf
+    assert response.headers['content-type'] == 'application/pdf'
+    assert response.headers['content-disposition'] == 'inline'
+    assert client.get('/api/documents/not-a-document/file').status_code == 404
+
+
+def test_summary_sources_marked_representative(tmp_path: Path) -> None:
+    service = RAGService(settings_for(tmp_path))
+    service.add_pdf('report.pdf', make_pdf('A document with key information, insights and conclusions.'))
+    response = asyncio.run(service.answer('summarize this document'))
+    assert response['sources'][0]['score_kind'] == 'representative'
