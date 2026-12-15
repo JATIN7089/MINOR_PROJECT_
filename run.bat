@@ -26,11 +26,16 @@ if not exist "%VENV_PY%" (
         pause
         exit /b 1
     )
-) else (
-    echo [1/3] Reusing the app's virtual environment.
+    goto install_dependencies
 )
 
-echo [2/3] Checking Python dependencies (first run needs internet)...
+echo [1/3] Reusing the app's virtual environment.
+"%VENV_PY%" -c "import fastapi, uvicorn, multipart, pypdf, sklearn, joblib, httpx, dotenv" >nul 2>nul
+if errorlevel 1 goto install_dependencies
+goto check_ollama_stage
+
+:install_dependencies
+echo [2/3] Installing Python dependencies (only needed on first run; requires internet)...
 "%VENV_PY%" -m pip install -r requirements.txt
 if errorlevel 1 (
     echo [ERROR] Dependency setup failed. Check your internet connection, then run run.bat again.
@@ -38,6 +43,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
+:check_ollama_stage
 echo [3/3] Checking Ollama at %OLLAMA_BASE_URL% ...
 call :check_ollama
 if errorlevel 1 (
