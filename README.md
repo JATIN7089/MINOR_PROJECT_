@@ -1,4 +1,4 @@
-# PDF RAG Studio
+# RAG AI
 
 A working Retrieval-Augmented Generation app for PDF documents. It uses local TF-IDF retrieval, so it works immediately without API keys, and can optionally generate grounded answers with Ollama or any OpenAI-compatible API.
 
@@ -16,7 +16,6 @@ A working Retrieval-Augmented Generation app for PDF documents. It uses local TF
 ## Quick start
 
 ```bash
-cd rag_pdf_app
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -112,6 +111,39 @@ The current retriever is deliberately lightweight and local. For larger or multi
 ## Tests
 
 ```bash
-cd rag_pdf_app
 pytest -q
 ```
+
+## Accounts
+
+Open **Settings → Sign in** to sign in or create a local account. Account passwords are salted and hashed; sessions expire after seven days. Account data is stored in `accounts.sqlite3` inside `RAG_DATA_DIR`.
+
+**Important:** Accounts do not protect or isolate the document library or APIs. All users and unauthenticated visitors share access to the same documents. This basic local account feature has no password reset, email verification, or login rate limiting and is not intended as production authentication. Do not expose it publicly with sensitive documents without adding proper access control and production security.
+
+## Chat answer language
+
+Choose **Auto** to ask a configured multilingual model to reply in the question's language and script, or select an explicit answer language (including Hindi and Hinglish). The selection is saved in the browser. `POST /api/chat` also accepts an optional `language` field, defaulting to `auto` (for example, `"hi"` or `"hinglish"`).
+
+Cross-language retrieval and translated answers need an available multilingual Ollama or OpenAI-compatible model. The app sends the question to that provider to help rewrite it for search and sends retrieved passages for answering. Model language detection and translation can be imperfect. With no model, or when the model is unavailable, the local TF-IDF retriever works on matching terms and the answer quotes the original document text without translation; searching in the PDF's own language works best. Source snippets always stay in the original language. Scanned PDFs still require OCR.
+
+The Pip help assistant has its own **Reply language** selector. Its prepared English, Hindi, and Hinglish help replies work offline. Other selected languages require a configured multilingual model; if unavailable, Pip explicitly falls back to English. Auto uses approximate script and keyword detection, so manual selection can be more accurate. Pip is a keyword-based app guide, not a general multilingual conversational model; its topic matching is limited. Only the selected help topic's prewritten response, not the user's question, is sent to the provider for translation.
+
+## RAG AI frontend
+
+The React UI uses Vite, Tailwind CSS, Lucide and Framer Motion. A built copy is served by FastAPI at `/`, so the Python quick start works without a frontend dev server. After editing the frontend, rebuild it with:
+
+```bash
+cd frontend
+npm ci
+npm run build
+```
+
+For frontend development, run FastAPI on port 8000 and `npm run dev` in `frontend`. The Vite dev server proxies `/api` and `/login` to the Python server; its application path is `/static/frontend/`.
+
+Chat history and response feedback are stored in browser local storage, including questions, answers and source snippets. They are device/browser-local, not tied to accounts; clear them through Chat History or browser storage. Document indexing, model calls, imports, and authentication continue to use the existing backend. The library and document preview remain shared and are not protected by account login. Analytics notes that embeddings are not configured when using local TF-IDF; representative summary chunks are labeled as such instead of displaying their synthetic ranking as similarity. Voice input is a disabled placeholder. Processing stages are not fabricated.
+
+Collections and recently accessed files are stored only in the current browser. Collections are organizational labels and do not restrict the documents searched by RAG. Use the collection filter in All Documents to view a collection. Citation links open the PDF at the relevant page when the browser PDF viewer supports page fragments. Only PDF ingestion is currently supported; DOCX and TXT are not enabled.
+
+### Appearance and motion
+
+Use the sun/moon control in the top bar (or **Settings → Appearance**) to switch between light and dark themes. The selection is stored locally in the browser and also applies to the sign-in page. The companion and ambient effects respect the device's reduced-motion preference; the mascot's speaking motion indicates an in-progress or recently received reply and does not provide audio.
