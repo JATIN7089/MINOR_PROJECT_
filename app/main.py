@@ -78,7 +78,7 @@ async def login_page() -> FileResponse:
 
 @app.get("/api/health")
 async def health() -> dict:
-    return rag_service.health()
+    return await rag_service.health_status()
 
 
 @app.get("/api/documents")

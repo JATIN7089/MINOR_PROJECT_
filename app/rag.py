@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 from difflib import get_close_matches
 import os
 import re
@@ -22,6 +23,8 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 from .config import Settings
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -409,6 +412,26 @@ class RAGService:
             ),
         }
 
+    async def health_status(self) -> dict[str, Any]:
+        """Report actual local Ollama reachability and whether its model is installed."""
+        status = self.health()
+        if status["llm_provider"] != "ollama":
+            return status
+        try:
+            # Local Ollama should never be sent through a system HTTP proxy.
+            async with httpx.AsyncClient(timeout=3.0, trust_env=False) as client:
+                response = await client.get(f"{self.settings.ollama_base_url}/api/tags")
+                response.raise_for_status()
+            models = response.json().get("models", [])
+            installed = any(model.get("name") == self.settings.ollama_model for model in models)
+            status.update(llm_reachable=True, llm_model_available=installed)
+            if not installed:
+                status["llm_error"] = f"Ollama is reachable, but '{self.settings.ollama_model}' is not installed."
+        except Exception as exc:
+            status.update(llm_reachable=False, llm_model_available=False)
+            status["llm_error"] = f"Ollama health check failed ({type(exc).__name__})."
+        return status
+
     async def _understand_query(self, question: str) -> tuple[str, bool]:
         """Use a configured model to bridge query/document languages for retrieval."""
         provider = self.settings.llm_provider
@@ -426,7 +449,7 @@ class RAGService:
         )
         messages = [{"role": "system", "content": system}, {"role": "user", "content": question}]
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
+            async with httpx.AsyncClient(timeout=60.0, trust_env=provider != "ollama") as client:
                 if provider == "ollama":
                     response = await client.post(
                         f"{self.settings.ollama_base_url}/api/chat",
@@ -449,8 +472,8 @@ class RAGService:
                 if isinstance(query, str) and query.strip():
                     # Keep the original too: the PDF may use the question's language.
                     return question + " " + query[:2000], data.get("summary") is True or _is_summary_query(question)
-        except Exception:
-            pass  # Local keyword retrieval remains available if the model is unavailable.
+        except Exception as exc:
+            logger.warning("LLM query rewriting failed (%s); using the original query", type(exc).__name__)
         return question, _is_summary_query(question)
 
     async def answer(self, question: str, top_k: int | None = None, language: str = "auto") -> dict[str, Any]:
@@ -479,15 +502,15 @@ class RAGService:
                     "language": language,
                     "sources": [result.as_source() for result in results],
                 }
-            except Exception:
+            except Exception as exc:
+                logger.warning("LLM answer generation failed (%s)", type(exc).__name__, exc_info=True)
                 fallback = self._extractive_answer(question, results)
                 return {
                     "answer": fallback,
                     "mode": "extractive_fallback",
                     "language": language,
                     "sources": [result.as_source() for result in results],
-                    "notice": "LLM unavailable; showing original document passages without translation. "
-                              "Cross-language search and the selected answer language require an available multilingual model.",
+                    "notice": self._llm_failure_notice(provider, exc),
                 }
 
         return {
@@ -522,7 +545,8 @@ class RAGService:
         user_prompt = f"Context:\n{context}\n\nQuestion: {question}\n\nAnswer:"
 
         if provider == "ollama":
-            async with httpx.AsyncClient(timeout=90.0) as client:
+            # First inference can include model loading on CPU-only Windows machines.
+            async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=5.0), trust_env=False) as client:
                 response = await client.post(
                     f"{self.settings.ollama_base_url}/api/chat",
                     json={
@@ -532,6 +556,8 @@ class RAGService:
                             {"role": "user", "content": user_prompt},
                         ],
                         "stream": False,
+                        "keep_alive": "5m",
+                        "options": {"temperature": 0.1, "num_ctx": 4096},
                     },
                 )
                 response.raise_for_status()
@@ -540,7 +566,7 @@ class RAGService:
         else:
             if not self.settings.openai_api_key:
                 raise RuntimeError("OPENAI_API_KEY is not set")
-            async with httpx.AsyncClient(timeout=90.0) as client:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=10.0)) as client:
                 response = await client.post(
                     f"{self.settings.openai_base_url}/chat/completions",
                     headers={"Authorization": f"Bearer {self.settings.openai_api_key}"},
@@ -560,6 +586,27 @@ class RAGService:
         if not answer:
             raise RuntimeError("The LLM returned an empty answer")
         return answer
+
+    def _llm_failure_notice(self, provider: str, error: Exception) -> str:
+        """Explain provider failures without returning response bodies or credentials."""
+        if isinstance(error, httpx.ConnectError):
+            if provider == "ollama":
+                reason = (f"Could not connect to Ollama at {self.settings.ollama_base_url}. "
+                          "Check that Ollama is running and that OLLAMA_BASE_URL points to it.")
+            else:
+                reason = "Could not connect to the configured AI API; check network access and its base URL."
+        elif isinstance(error, (httpx.TimeoutException, TimeoutError)):
+            reason = "The AI model request timed out. The first response can take longer while the model loads; retry once it is warm."
+        elif isinstance(error, httpx.HTTPStatusError):
+            status = error.response.status_code
+            if provider == "ollama" and status == 404:
+                reason = (f"Ollama could not find model '{self.settings.ollama_model}'. "
+                          f"Run: ollama pull {self.settings.ollama_model}")
+            else:
+                reason = f"The AI provider returned HTTP {status}; check the configured model and provider settings."
+        else:
+            reason = f"The AI provider request failed ({type(error).__name__}). Check the app terminal for details."
+        return reason + " Showing original document passages as a fallback. Cross-language answers require a working multilingual model."
 
     @staticmethod
     def _extractive_answer(question: str, results: list[SearchResult]) -> str:
